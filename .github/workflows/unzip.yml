@@ -1,0 +1,27 @@
+name: unzip
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip to root
+        run: |
+          shopt -s nullglob
+          zips=(*.zip)
+          if [ ${#zips[@]} -eq 0 ]; then echo nozip; exit 0; fi
+          mkdir -p _extract
+          for z in "${zips[@]}"; do unzip -o "$z" -d _extract; rm "$z"; done
+          entries=(_extract/* _extract/.*)
+          count=$(find _extract -mindepth 1 -maxdepth 1 | wc -l)
+          if [ "$count" -eq 1 ] && [ -d "$(find _extract -mindepth 1 -maxdepth 1)" ]; then cp -a "$(find _extract -mindepth 1 -maxdepth 1)/." .; else cp -a _extract/. .; fi
+          rm -rf _extract
+          git config user.name github-actions
+          git config user.email actions@github.com
+          git add -A
+          git commit -m "Unzip source to root" || echo nothing
+          git push
