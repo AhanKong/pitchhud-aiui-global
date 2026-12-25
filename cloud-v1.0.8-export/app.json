@@ -1,0 +1,18 @@
+{
+  "pages": ["pages/home/home", "pages/sync/sync", "pages/prompter/prompter", "pages/qa/qa"],
+  "agentWorkers": [
+    {
+      "name": "init",
+      "script": "workers/init.js",
+      "trigger": { "type": "open" },
+      "lifetime": "foreground"
+    }
+  ],
+  "permissions": ["RECORD_AUDIO"],
+  "window": {
+    "navigationBarTitleText": "PitchHUD",
+    "navigationBarBackgroundColor": "#000000",
+    "navigationBarTextStyle": "white",
+    "backgroundColor": "#000000"
+  }
+}
