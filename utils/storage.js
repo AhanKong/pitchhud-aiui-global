@@ -119,6 +119,33 @@ export function saveQA(qa) {
   return list;
 }
 
+// 冻结包 QA 救场卡批量入历史：冻结卡置顶（QA 页 history[0] 先展示），
+// 按 id 去重（同一冻结包重复输码不刷屏），旧历史保留在后，上限 QA_MAX。
+export function saveFreezeQA(qaList) {
+  if (!Array.isArray(qaList) || qaList.length === 0) return getQA();
+  var seen = {};
+  var merged = [];
+  var i;
+  for (i = 0; i < qaList.length; i++) {
+    var item = qaList[i];
+    if (!item || typeof item !== 'object' || !item.id || seen[item.id]) continue;
+    seen[item.id] = true;
+    merged.push(item);
+  }
+  var old = getQA();
+  for (i = 0; i < old.length; i++) {
+    if (old[i] && old[i].id && seen[old[i].id]) continue;
+    merged.push(old[i]);
+  }
+  if (merged.length > QA_MAX) merged.length = QA_MAX;
+  try {
+    wx.setStorageSync(KEY_QA, merged);
+  } catch (e) {
+    // ignore write failure
+  }
+  return merged;
+}
+
 export function getCurrentCardTitle() {
   try {
     const raw = wx.getStorageSync(KEY_QA_CURRENT_CARD);

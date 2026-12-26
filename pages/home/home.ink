@@ -3,6 +3,7 @@
   "navigationBarTitleText": "PitchHUD"
 }
 </script>
+
 <script setup>
 import wx from 'wx';
 import { appName, pageTitles, hintTexts, demoLabels } from '../../config/brand.js';
@@ -36,7 +37,7 @@ export default {
 
   refreshEntries() {
     var count = getOutlineCount();
-    this.setData({ entries: ENTRIES, outlineCount: count, selectedIdx: this.data.selectedIdx > 1 ? 0 : this.data.selectedIdx });
+    this.setData({ entries: ENTRIES, outlineCount: count, selectedIdx: this.data.selectedIdx >= ENTRIES.length ? 0 : this.data.selectedIdx });
   },
 
   onKeyDown(event) {
@@ -78,6 +79,7 @@ export default {
   },
 };
 </script>
+
 <page>
   <view class="page-root">
     <view class="title-band">
@@ -88,6 +90,7 @@ export default {
         <text class="title-sub" ink:if="{{outlineCount === 0}}">{{demoOutline}}</text>
       </view>
     </view>
+
     <view class="content-band">
       <view class="entry-list">
         <view
@@ -110,11 +113,13 @@ export default {
         </view>
       </view>
     </view>
+
     <view class="hint-band">
       <text class="hint-text">{{hintHome}}</text>
     </view>
   </view>
 </page>
+
 <style>
 .page-root {
   display: flex;
@@ -122,51 +127,66 @@ export default {
   width: 480px;
   height: 352px;
   background-color: #000000;
-  padding: 12px 16px;
+  padding: 16px 20px 18px 20px;
   box-sizing: border-box;
+  margin: 0 auto;
+  align-items: center;
 }
+
 .title-band {
-  height: 40px;
+  height: 44px;
+  width: 100%;
   display: flex;
   flex-direction: row;
   align-items: center;
+  justify-content: center;
   flex-shrink: 0;
 }
+
 .brand-icon {
   width: 24px;
   height: 24px;
   flex-shrink: 0;
   margin-right: 8px;
 }
+
 .title-text-group {
   display: flex;
   flex-direction: column;
   justify-content: center;
   min-width: 0;
 }
+
 .title-main {
   font-size: 16px;
   font-weight: 500;
   color: #40ff5e;
   line-height: 1.25;
 }
+
 .title-sub {
   font-size: 10px;
   color: rgba(64,255,94,0.48);
   line-height: 1.35;
   margin-top: 2px;
 }
+
 .content-band {
   flex: 1 1 auto;
   min-height: 0;
+  width: 100%;
   display: flex;
   flex-direction: column;
+  align-items: center;
   justify-content: center;
 }
+
 .entry-list {
   display: flex;
   flex-direction: column;
+  width: 384px;
 }
+
 .entry-row {
   display: flex;
   flex-direction: row;
@@ -175,6 +195,7 @@ export default {
   padding: 0 8px;
   margin-bottom: 4px;
 }
+
 .entry-marker {
   width: 4px;
   height: 32px;
@@ -184,29 +205,34 @@ export default {
   flex-shrink: 0;
   margin-right: 12px;
 }
+
 .entry-marker-bar {
   width: 2px;
   height: 32px;
   background-color: #40ff5e;
 }
+
 .entry-body {
   flex: 1 1 auto;
   display: flex;
   flex-direction: column;
   min-width: 0;
 }
+
 .entry-label {
   font-size: 16px;
   font-weight: 500;
   color: rgba(64,255,94,0.72);
   line-height: 1.25;
 }
+
 .entry-desc {
   font-size: 10px;
   color: rgba(64,255,94,0.48);
   line-height: 1.35;
   margin-top: 2px;
 }
+
 .entry-arrow {
   width: 16px;
   height: 16px;
@@ -215,17 +241,23 @@ export default {
   justify-content: center;
   flex-shrink: 0;
 }
+
 .entry-arrow-text {
   font-size: 16px;
   color: #40ff5e;
 }
+
 .hint-band {
   height: 40px;
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  padding: 0 12px 8px 12px;
+  box-sizing: border-box;
 }
+
 .hint-text {
   font-size: 10px;
   color: rgba(64,255,94,0.48);

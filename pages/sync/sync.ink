@@ -7,8 +7,8 @@
 <script setup>
 import wx from 'wx';
 import { pageTitles, hintTexts } from '../../config/brand.js';
-import { SYNC_BASE_URL, SYNC_CONFIG, normalizeDeckToOutline } from '../../config/sync.js';
-import { saveSyncCode, appendOutline, savePrompterCardIdx } from '../../utils/storage.js';
+import { SYNC_BASE_URL, SYNC_CONFIG, normalizeDeckToOutline, isFreezeBundle, normalizeFreezeBundle, mapSyncError } from '../../config/sync.js';
+import { saveSyncCode, appendOutline, savePrompterCardIdx, saveFreezeQA } from '../../utils/storage.js';
 import { raceTimeout } from '../../utils/guards.js';
 import { isPhantomKey, armPhantomGuard, shouldDedupAction, shouldDedupDirection } from '../../utils/keys.js';
 
@@ -17,6 +17,7 @@ import { isPhantomKey, armPhantomGuard, shouldDedupAction, shouldDedupDirection 
 // 2. 眼镜本页 ↑↓ 调数字、Enter 移位，输满 4 位自动拉取
 // 3. GET /api/shanji/deck/:code → front→title、answer/trap→points → 存提纲 → 进提词
 // 无演示码冒充：拉取失败/错码给中文提示，留在输码态可改码重试
+
 export default {
   data: {
     pageTitle: pageTitles.sync,
@@ -67,28 +68,51 @@ export default {
 
   _submit() {
     var code = this.data.digits.join('');
-    var self = this;
     var seq = (this._fetchSeq || 0) + 1;
     this._fetchSeq = seq;
     this.setData({ state: 'loading', message: '拉取中 ' + code + '…' });
+    this._fetchDeck(code, seq, 0);
+  },
+
+  // 拉取一轮：404/410 码问题不重试；超时/网络/5xx 自动重试一次，仍失败给中文提示
+  _fetchDeck(code, seq, attempt) {
+    var self = this;
     var url = SYNC_BASE_URL + '/api/shanji/deck/' + code;
     var fetchPromise;
     try {
       fetchPromise = fetch(url, { method: 'GET' });
     } catch (e) {
-      this.setData({ state: 'error', message: '网络不可用，检查连接后重试' });
+      this._syncFailed(code, seq, attempt, e, 0);
       return;
     }
-    raceTimeout(fetchPromise, SYNC_CONFIG.fetchTimeoutMs, '拉取超时，检查网络后重试')
+    raceTimeout(fetchPromise, SYNC_CONFIG.fetchTimeoutMs, '网络超时，检查连接后重试')
       .then(function (res) {
         if (res && res.ok === false) {
-          if (res.status === 404) throw new Error('码无效或已过期，手机重新生成');
-          throw new Error('拉取失败（' + res.status + '），稍后重试');
+          var mapped = mapSyncError(null, res.status);
+          var err = new Error(mapped.message);
+          err._syncStatus = res.status;
+          err._syncRetryable = mapped.retryable;
+          throw err;
         }
         return res.json();
       })
       .then(function (deck) {
         if (self._fetchSeq !== seq) return;
+        if (isFreezeBundle(deck)) {
+          var frozen = normalizeFreezeBundle(deck);
+          if (!frozen) throw new Error('冻结包校验失败，手机端重新生成');
+          appendOutline(frozen.cards);
+          saveFreezeQA(frozen.qa);
+          saveSyncCode(code);
+          savePrompterCardIdx(0);
+          self.setData({
+            state: 'ready',
+            message: '冻结包同步成功：' + frozen.deckName,
+            outlineLabel: '已拉取 ' + frozen.cards.length + ' 张提纲卡 · '
+              + frozen.qa.length + ' 张QA救场卡 · Enter 进提词',
+          });
+          return;
+        }
         var normalized = normalizeDeckToOutline(deck);
         if (!normalized) throw new Error('提纲格式不对，手机端重新生成');
         appendOutline(normalized.cards);
@@ -101,13 +125,24 @@ export default {
         });
       })
       .catch(function (err) {
-        if (self._fetchSeq !== seq) return;
-        self.setData({
-          state: 'error',
-          message: (err && err.message) || '拉取失败，检查网络重试',
-          outlineLabel: '改码后 Enter 重新拉取',
-        });
+        self._syncFailed(code, seq, attempt, err, (err && err._syncStatus) || 0);
       });
+  },
+
+  _syncFailed(code, seq, attempt, err, status) {
+    if (this._fetchSeq !== seq) return;
+    var mapped = mapSyncError(err, status);
+    var retryable = (err && typeof err._syncRetryable === 'boolean') ? err._syncRetryable : mapped.retryable;
+    if (retryable && attempt < 1) {
+      this.setData({ state: 'loading', message: '网络不稳，自动重试中…' });
+      this._fetchDeck(code, seq, attempt + 1);
+      return;
+    }
+    this.setData({
+      state: 'error',
+      message: mapped.message,
+      outlineLabel: '改码后 Enter 重新拉取',
+    });
   },
 
   onKeyDown(event) {
@@ -133,6 +168,7 @@ export default {
   onKeyUp(event) {
     if (isPhantomKey(this)) return;
     var code = (event && event.code) || '';
+
     if (code === 'Enter' || code === 'Space') {
       if (shouldDedupAction(this)) return;
       if (this.data.state === 'ready') {
@@ -148,6 +184,7 @@ export default {
       if (event && typeof event.preventDefault === 'function') event.preventDefault();
       return;
     }
+
     if (code === 'Backspace') {
       if (this.data.state !== 'loading' && this.data.pos > 0 && this.data.state !== 'ready') {
         this.setData({ pos: this.data.pos - 1, state: 'input' });
@@ -229,8 +266,9 @@ export default {
   width: 480px;
   height: 352px;
   background-color: #000000;
-  padding: 12px 16px;
+  padding: 12px 20px 18px 20px;
   box-sizing: border-box;
+  margin: 0 auto;
 }
 
 .title-band {
@@ -333,15 +371,19 @@ export default {
 }
 
 .hint-band {
-  height: 36px;
+  height: 40px;
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  padding: 0 12px 8px 12px;
+  box-sizing: border-box;
 }
 
 .hint-text {
-  font-size: 10px;
+  font-size: 11px;
+  text-align: center;
   color: rgba(64,255,94,0.48);
   line-height: 1.35;
 }

@@ -18,6 +18,8 @@ export default {
     cardIdx: 0,
     cardTitle: '',
     cardPoints: [],
+    rescueLine: '',
+    bridgeLine: '',
     cardTotal: 0,
     menuIdx: 0,
     menuItems: menuItems,
@@ -65,6 +67,9 @@ export default {
       cardIdx: idx,
       cardTitle: card.title || '提纲',
       cardPoints: (card.points && card.points.length > 0) ? card.points : ['（本卡暂无要点）'],
+      // 冻结包救场锚点：忘词时一眼看到核心句 + 下一句衔接（普通提纲无此字段则不渲染）
+      rescueLine: card.rescue_line || '忘词先停顿，回到本卡第一要点',
+      bridgeLine: card.bridge || '',
       cardTotal: cards.length,
       state: 'ready',
       isDemo: isDemo,
@@ -89,6 +94,8 @@ export default {
       cardIdx: idx,
       cardTitle: card.title || '提纲',
       cardPoints: (card.points && card.points.length > 0) ? card.points : ['（本卡暂无要点）'],
+      rescueLine: card.rescue_line || '忘词先停顿，回到本卡第一要点',
+      bridgeLine: card.bridge || '',
       boundaryMsg: '',
     });
   },
@@ -190,12 +197,18 @@ export default {
           <text class="point-mark">›</text>
           <text class="point-text">{{item}}</text>
         </view>
+        <view class="rescue-band" ink:if="{{rescueLine}}">
+          <text class="rescue-mark">救场</text>
+          <text class="rescue-text">{{rescueLine}}</text>
+        </view>
+        <text class="bridge-text" ink:if="{{bridgeLine}}">→ {{bridgeLine}}</text>
         <text class="boundary-msg" ink:if="{{boundaryMsg}}">{{boundaryMsg}}</text>
         <text class="demo-tag" ink:if="{{isDemo}}">{{demoLabel}} · 同步提纲后替换</text>
       </view>
 
       <view class="card-hidden" ink:if="{{state === 'hidden'}}">
         <view class="hidden-indicator"></view>
+        <text class="hidden-text">已黑屏 · Enter 恢复</text>
       </view>
 
       <view class="menu-panel" ink:if="{{state === 'menu'}}">
@@ -218,7 +231,7 @@ export default {
 
     <view class="hint-band">
       <text class="hint-text" ink:if="{{state === 'ready'}}">{{hintReady}}</text>
-      <text class="hint-text" ink:if="{{state === 'hidden'}}">{{hintHidden}}</text>
+      <text class="hint-text-hidden" ink:if="{{state === 'hidden'}}">{{hintHidden}}</text>
       <text class="hint-text" ink:if="{{state === 'menu'}}">{{hintMenu}}</text>
     </view>
   </view>
@@ -294,6 +307,39 @@ export default {
   line-height: 1.45;
 }
 
+.rescue-band {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(64,255,94,0.24);
+}
+
+.rescue-mark {
+  font-size: 10px;
+  color: #000000;
+  background-color: #40ff5e;
+  padding: 1px 4px;
+  margin-right: 8px;
+  line-height: 1.4;
+  flex-shrink: 0;
+}
+
+.rescue-text {
+  font-size: 14px;
+  font-weight: 500;
+  color: #40ff5e;
+  line-height: 1.45;
+}
+
+.bridge-text {
+  font-size: 11px;
+  color: rgba(64,255,94,0.48);
+  line-height: 1.4;
+  margin-top: 6px;
+}
+
 .boundary-msg {
   font-size: 10px;
   color: rgba(64,255,94,0.48);
@@ -313,7 +359,26 @@ export default {
   flex: 1 1 auto;
   display: flex;
   flex-direction: column;
+  align-items: center;
+  justify-content: center;
   background-color: #000000;
+}
+
+.hidden-text {
+  font-size: 18px;
+  font-weight: 500;
+  color: rgba(64,255,94,0.72);
+  line-height: 1.4;
+  text-align: center;
+  margin-top: 16px;
+}
+
+.hint-text-hidden {
+  font-size: 15px;
+  font-weight: 500;
+  color: rgba(64,255,94,0.72);
+  line-height: 1.4;
+  text-align: center;
 }
 
 .hidden-indicator {

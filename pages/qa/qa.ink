@@ -7,7 +7,7 @@
 <script setup>
 import wx from 'wx';
 import { pageTitles, hintTexts, boundaryTexts, qaMenuItems } from '../../config/brand.js';
-import { raceTimeout, isUsableQuestion } from '../../utils/guards.js';
+import { raceTimeout, isUsableQuestion, truncateToBudget } from '../../utils/guards.js';
 import { getQA, saveQA, getCurrentCardTitle, getAsrInbox, clearAsrInbox } from '../../utils/storage.js';
 import { isPhantomKey, armPhantomGuard, shouldDedupDirection, shouldDedupAction, moveSelection } from '../../utils/keys.js';
 
@@ -15,6 +15,11 @@ var LISTEN_TIMEOUT_MS = 15000;
 var GENERATE_TIMEOUT_MS = 4500;
 var RESTART_INTERVAL_MS = 1500;
 var RESTART_MAX_ATTEMPTS = 10;
+
+// 调试日志门控：提审/真机默认关（日志含转写片段，QA 审核与隐私都不该裸奔）；
+// 本地排查 ASR 时改 true。_dbg 签名与 console.log 一致，调用点只换名不动逻辑。
+var DEBUG_ASR = false;
+function _dbg() { if (DEBUG_ASR) console.log.apply(console, arguments); }
 
 // 唤醒词列表 — 这些 keyword 本身不是有效提问
 // 大小写不敏感、去空格标点后比对
@@ -89,9 +94,9 @@ export default {
     this._from = (options && options.from) || 'prompter';
     try {
       this.enableWorldAwareness();
-      console.log('[PitchHUD][ASR] enableWorldAwareness called');
+      _dbg('[PitchHUD][ASR] enableWorldAwareness called');
     } catch (e) {
-      console.log('[PitchHUD][ASR] enableWorldAwareness failed:', e.message || e);
+      _dbg('[PitchHUD][ASR] enableWorldAwareness failed:', e.message || e);
     }
     this._loadContext();
   },
@@ -147,10 +152,10 @@ export default {
       if (event.transcript) fieldNames.push('transcript');
       if (event.detail) fieldNames.push('detail');
     }
-    console.log('[PitchHUD][ASR] onVoiceWakeup fields:', fieldNames.join(','), 'rawLen:', (raw || '').length);
+    _dbg('[PitchHUD][ASR] onVoiceWakeup fields:', fieldNames.join(','), 'rawLen:', (raw || '').length);
 
     if (!raw || !raw.trim()) {
-      console.log('[PitchHUD][ASR] onVoiceWakeup: empty keyword, entering listening wait');
+      _dbg('[PitchHUD][ASR] onVoiceWakeup: empty keyword, entering listening wait');
       var st0 = this.data.state;
       if (st0 === 'ready' || st0 === 'empty' || st0 === 'error' || st0 === 'answered') {
         this.startListening();
@@ -165,7 +170,7 @@ export default {
     var text = raw.trim();
 
     if (_isWakeupOnly(text)) {
-      console.log('[PitchHUD][ASR] onVoiceWakeup: wakeup keyword only, entering listening wait');
+      _dbg('[PitchHUD][ASR] onVoiceWakeup: wakeup keyword only, entering listening wait');
       var st1 = this.data.state;
       if (st1 === 'ready' || st1 === 'empty' || st1 === 'error' || st1 === 'answered') {
         this.startListening();
@@ -179,7 +184,7 @@ export default {
 
     // 有效 transcript
     var st = this.data.state;
-    console.log('[PitchHUD][ASR] onVoiceWakeup: valid transcript, len:', text.length, 'state:', st);
+    _dbg('[PitchHUD][ASR] onVoiceWakeup: valid transcript, len:', text.length, 'state:', st);
     this._consumeTranscript(text, 'onVoiceWakeup');
   },
 
@@ -216,6 +221,33 @@ export default {
     }
   },
 
+  // 听题硬上限：startListening 时定死 _listenDeadline，onerror/重启都不续命，
+  // 到时强制回待机（模拟器实测 onerror 反复重置 15s 导致永不超时）
+  _armListenTimer() {
+    var self = this;
+    this._cleanupListenTimer();
+    var remaining = (this._listenDeadline || 0) - Date.now();
+    if (remaining <= 0) { this._listenTimeout(); return; }
+    this._listenTimer = setTimeout(function () { self._listenTimeout(); }, remaining);
+  },
+
+  _listenTimeout() {
+    if (this.data.state !== 'listening') return;
+    this._cleanupListenTimer();
+    this._cleanupInboxPoller();
+    this._cleanupRestartTimer();
+    this._cleanupWxSpeech();
+    this._waitingInjection = false;
+    this._stopRecognition();
+    this._recognition = null;
+    _dbg('[PitchHUD][ASR] listen hard timeout, back to standby');
+    this.setData({
+      state: this.data.history.length > 0 ? 'ready' : 'empty',
+      interimText: '',
+      notice: '没听清，再按 Enter 听题',
+    });
+  },
+
   _cleanupGenerateTimer() {
     if (this._generateTimer) {
       clearTimeout(this._generateTimer);
@@ -248,7 +280,7 @@ export default {
     if (!inbox || !inbox.id || inbox.id === this._lastInboxId) return;
     if (!inbox.text || !inbox.text.trim()) return;
     this._lastInboxId = inbox.id;
-    console.log('[PitchHUD][ASR] _checkInbox consumed, len:', inbox.text.length, 'id:', inbox.id);
+    _dbg('[PitchHUD][ASR] _checkInbox consumed, len:', inbox.text.length, 'id:', inbox.id);
     var st = this.data.state;
     if (st === 'ready' || st === 'empty' || st === 'answered') {
       this._consumeTranscript(inbox.text, 'inbox');
@@ -267,7 +299,7 @@ export default {
       if (!inbox || !inbox.id || inbox.id === self._lastInboxId) return;
       if (!inbox.text || !inbox.text.trim()) return;
       self._lastInboxId = inbox.id;
-      console.log('[PitchHUD][ASR] _pollInbox consumed, len:', inbox.text.length, 'id:', inbox.id);
+      _dbg('[PitchHUD][ASR] _pollInbox consumed, len:', inbox.text.length, 'id:', inbox.id);
       self._consumeTranscript(inbox.text, 'pollInbox');
     }, 500);
   },
@@ -276,7 +308,7 @@ export default {
   // 从 onVoiceWakeup / onresult / wx.speech success / inbox 轮询 / Enter 兜底 调用
   _consumeTranscript(text, source) {
     if (!isUsableQuestion(text)) {
-      console.log('[PitchHUD][ASR] _consumeTranscript ignored unusable text, source:', source);
+      _dbg('[PitchHUD][ASR] _consumeTranscript ignored unusable text, source:', source);
       return;
     }
     if (this._generating) {
@@ -286,7 +318,7 @@ export default {
         this._lmSession = null;
       }
       this._generating = false;
-      console.log('[PitchHUD][ASR] _consumeTranscript replacing generation, source:', source, 'len:', text.length);
+      _dbg('[PitchHUD][ASR] _consumeTranscript replacing generation, source:', source, 'len:', text.length);
       this.setData({ question: text });
       this.generateSkeleton(text);
       return;
@@ -299,7 +331,7 @@ export default {
       this._cleanupRestartTimer();
       this._stopRecognition();
       this._cleanupWxSpeech();
-      console.log('[PitchHUD][ASR] _consumeTranscript from listening, source:', source);
+      _dbg('[PitchHUD][ASR] _consumeTranscript from listening, source:', source);
       this.setData({ state: 'generating', question: text, interimText: '' });
       this.generateSkeleton(text);
       return;
@@ -310,14 +342,14 @@ export default {
       this._cleanupRestartTimer();
       this._abortRecognition();
       this._cleanupWxSpeech();
-      console.log('[PitchHUD][ASR] _consumeTranscript from', st, 'source:', source);
+      _dbg('[PitchHUD][ASR] _consumeTranscript from', st, 'source:', source);
       this.setData({ state: 'generating', question: text, interimText: '', errMsg: '' });
       this.generateSkeleton(text);
       return;
     }
 
     // generating 态已在上面处理，其他态忽略
-    console.log('[PitchHUD][ASR] _consumeTranscript ignored, state:', st, 'source:', source);
+    _dbg('[PitchHUD][ASR] _consumeTranscript ignored, state:', st, 'source:', source);
   },
 
   _stopRecognition() {
@@ -340,24 +372,26 @@ export default {
     if (!self._waitingInjection) return;
     if (self.data.state !== 'listening') return;
     if (!self._recognition) return;
+    if (Date.now() >= (self._listenDeadline || 0)) { self._listenTimeout(); return; }
 
     self._restartAttempts = (self._restartAttempts || 0) + 1;
     if (self._restartAttempts > RESTART_MAX_ATTEMPTS) {
       // 超过上限 — 保持实例引用不丢弃，不再重试
       // 模拟器可能在此状态下仍能通过 host 内部机制注入 onresult
-      console.log('[PitchHUD][ASR] restart attempts exhausted (' + RESTART_MAX_ATTEMPTS + '), keeping instance');
+      _dbg('[PitchHUD][ASR] restart attempts exhausted (' + RESTART_MAX_ATTEMPTS + '), keeping instance');
       return;
     }
 
     self._restartTimer = setTimeout(function () {
+      if (Date.now() >= (self._listenDeadline || 0)) { self._listenTimeout(); return; }
       if (self.data.state !== 'listening') return;
       if (!self._recognition) return;
       if (!self._waitingInjection) return;
       try {
         self._recognition.start();
-        console.log('[PitchHUD][ASR] restart attempt', self._restartAttempts, 'succeeded');
+        _dbg('[PitchHUD][ASR] restart attempt', self._restartAttempts, 'succeeded');
       } catch (e) {
-        console.log('[PitchHUD][ASR] restart attempt', self._restartAttempts, 'failed:', e.message || e);
+        _dbg('[PitchHUD][ASR] restart attempt', self._restartAttempts, 'failed:', e.message || e);
         // start() 失败会再次触发 onerror→onend→_tryRestart，形成持续重启链
       }
     }, RESTART_INTERVAL_MS);
@@ -371,7 +405,7 @@ export default {
     this._wxSpeechActive = true;
 
     try {
-      console.log('[PitchHUD][ASR] wx.speech.startRecognition called');
+      _dbg('[PitchHUD][ASR] wx.speech.startRecognition called');
       wx.speech.startRecognition({
         lang: 'zh-CN',
         interimResults: false,
@@ -393,15 +427,15 @@ export default {
             }
           }
 
-          console.log('[PitchHUD][ASR] wx.speech success, field:', fieldUsed, 'len:', text.length);
+          _dbg('[PitchHUD][ASR] wx.speech success, field:', fieldUsed, 'len:', text.length);
 
           if (!text) {
-            console.log('[PitchHUD][ASR] wx.speech success: empty text, ignoring');
+            _dbg('[PitchHUD][ASR] wx.speech success: empty text, ignoring');
             return;
           }
 
           if (_isWakeupOnly(text)) {
-            console.log('[PitchHUD][ASR] wx.speech success: wakeup keyword only, ignoring');
+            _dbg('[PitchHUD][ASR] wx.speech success: wakeup keyword only, ignoring');
             return;
           }
 
@@ -411,12 +445,12 @@ export default {
         fail: function (err) {
           if (!self._wxSpeechActive) return;
           var errMsg = (err && err.errMsg) || (err && err.message) || 'unknown';
-          console.log('[PitchHUD][ASR] wx.speech fail:', errMsg);
+          _dbg('[PitchHUD][ASR] wx.speech fail:', errMsg);
           // fail 不进 error 态，只打日志
         },
       });
     } catch (e) {
-      console.log('[PitchHUD][ASR] wx.speech.startRecognition threw:', e.message || e);
+      _dbg('[PitchHUD][ASR] wx.speech.startRecognition threw:', e.message || e);
     }
   },
 
@@ -624,7 +658,7 @@ export default {
   },
 
   startListening() {
-    console.log('[PitchHUD][ASR] startListening called');
+    _dbg('[PitchHUD][ASR] startListening called');
     this._abortRecognition();
     this._cleanupListenTimer();
     this._cleanupInboxPoller();
@@ -635,6 +669,7 @@ export default {
     this._waitingInjection = false;
     this._restartAttempts = 0;
     this._generating = false;
+    this._listenDeadline = Date.now() + LISTEN_TIMEOUT_MS;
     this.setData({ state: 'listening', question: '', interimText: '', skeleton: [], stance: '', closingHook: '', isFallback: false, boundaryMsg: '', errMsg: '', notice: '', menuOpen: false });
 
     this._startInboxPoller();
@@ -649,23 +684,17 @@ export default {
       rec = new SpeechRecognition();
     } catch (e) {
       startFailed = true;
-      console.log('[PitchHUD][ASR] SpeechRecognition constructor failed:', e.message || e);
+      _dbg('[PitchHUD][ASR] SpeechRecognition constructor failed:', e.message || e);
     }
 
     if (!startFailed && !rec) {
       startFailed = true;
-      console.log('[PitchHUD][ASR] SpeechRecognition constructor returned falsy');
+      _dbg('[PitchHUD][ASR] SpeechRecognition constructor returned falsy');
     }
 
     if (startFailed) {
       this.setData({ state: 'listening', interimText: '等待语音输入…', errMsg: '' });
-      var selfConstruct = this;
-      this._listenTimer = setTimeout(function () {
-        if (selfConstruct.data.state === 'listening') {
-          selfConstruct._cleanupListenTimer();
-          selfConstruct.setData({ state: 'ready', interimText: '' });
-        }
-      }, LISTEN_TIMEOUT_MS);
+      this._armListenTimer();
       return;
     }
 
@@ -680,7 +709,7 @@ export default {
       var extracted = self._extractTranscript(event);
       if (extracted.isFinal && extracted.transcript) {
         finalReceived = true;
-        console.log('[PitchHUD][ASR] onresult final:', extracted.transcript.substring(0, 30));
+        _dbg('[PitchHUD][ASR] onresult final:', truncateToBudget(extracted.transcript, 30));
         self._consumeTranscript(extracted.transcript, 'onresult-final');
       } else if (extracted.transcript) {
         self.setData({ interimText: extracted.transcript });
@@ -690,7 +719,7 @@ export default {
     rec.onerror = function (event) {
       var errCode = (event && event.error) || 'unknown';
       var errMsg = (event && event.message) || errCode;
-      console.log('[PitchHUD][ASR] onerror code:', errCode, 'message:', errMsg);
+      _dbg('[PitchHUD][ASR] onerror code:', errCode, 'message:', errMsg);
 
       // 所有错误都保持 listening 态（不进 error 态堵死链路）
       if (errCode === 'no-speech' || errCode === 'aborted') {
@@ -713,18 +742,9 @@ export default {
       if (self.data.state === 'listening') {
         self.setData({ interimText: '等待语音输入…' });
       }
-      // 重新计时 15s 听题超时（从 onerror 起重新开始等待）
-      self._cleanupListenTimer();
-      self._listenTimer = setTimeout(function () {
-        if (self.data.state === 'listening') {
-          self._cleanupListenTimer();
-          self._cleanupInboxPoller();
-          self._cleanupRestartTimer();
-          self._cleanupWxSpeech();
-          self._stopRecognition();
-        }
-      }, LISTEN_TIMEOUT_MS);
-      console.log('[PitchHUD][ASR] onerror: kept listening, _waitingInjection=true, reset 15s timer');
+      // 硬上限不续命：onerror 不重置计时，只在定时器意外丢失时按剩余时间补挂
+      if (!self._listenTimer) self._armListenTimer();
+      _dbg('[PitchHUD][ASR] onerror: kept listening, hard deadline unchanged');
     };
 
     rec.onend = function () {
@@ -736,7 +756,7 @@ export default {
       // _waitingInjection=true：onerror 导致的 onend
       // 不置空 _recognition，通过 _tryRestart 持续重启维持活跃实例
       if (self._waitingInjection) {
-        console.log('[PitchHUD][ASR] onend: _waitingInjection=true, scheduling restart');
+        _dbg('[PitchHUD][ASR] onend: _waitingInjection=true, scheduling restart');
         self._tryRestart();
         return;
       }
@@ -754,21 +774,14 @@ export default {
 
     this._recognition = rec;
 
-    // 15s 听题超时 → stop() 优雅收尾
-    this._listenTimer = setTimeout(function () {
-      if (self.data.state === 'listening') {
-        self._cleanupListenTimer();
-        self._cleanupRestartTimer();
-        self._cleanupWxSpeech();
-        self._stopRecognition();
-      }
-    }, LISTEN_TIMEOUT_MS);
+    // 15s 硬上限（自 startListening 起算）→ 到时强制回待机
+    this._armListenTimer();
 
     try {
       rec.start();
-      console.log('[PitchHUD][ASR] rec.start() succeeded');
+      _dbg('[PitchHUD][ASR] rec.start() succeeded');
     } catch (e) {
-      console.log('[PitchHUD][ASR] rec.start() threw:', e.message || e);
+      _dbg('[PitchHUD][ASR] rec.start() threw:', e.message || e);
       this._recognition = rec;
       this.setData({ state: 'listening', interimText: '等待语音输入…' });
     }
@@ -777,7 +790,7 @@ export default {
   async generateSkeleton(question) {
     // 占位/唤醒词/空文本绝不生成（v1.0.5 实测：占位问题触发生成后卡在生成中）
     if (!isUsableQuestion(question)) {
-      console.log('[PitchHUD][ASR] generateSkeleton skipped unusable question');
+      _dbg('[PitchHUD][ASR] generateSkeleton skipped unusable question');
       this._generating = false;
       this.setData({
         state: this.data.history.length > 0 ? 'ready' : 'empty',
@@ -788,14 +801,16 @@ export default {
       return;
     }
     if (this._generating) {
-      console.log('[PitchHUD][ASR] generateSkeleton skipped: already generating');
+      _dbg('[PitchHUD][ASR] generateSkeleton skipped: already generating');
       return;
     }
     this._generating = true;
     var genId = (this._genSeq || 0) + 1;
     this._genSeq = genId;
-    console.log('[PitchHUD][ASR] generateSkeleton start, question:', question.substring(0, 30));
+
+    _dbg('[PitchHUD][ASR] generateSkeleton start, question:', truncateToBudget(question, 30));
     this.setData({ state: 'generating', question: question, notice: '', menuOpen: false });
+
     var self = this;
     var settled = false;
     function finishWithFallback(reason) {
@@ -807,21 +822,23 @@ export default {
         try { self._lmSession.destroy(); } catch (e) {}
         self._lmSession = null;
       }
-      console.warn('[PitchHUD][ASR] generateSkeleton fallback:', reason);
+      _dbg('[PitchHUD][ASR] generateSkeleton fallback:', reason);
       self._applyFallback(question, reason);
     }
+
     // 双保险超时：定时器 + Promise.race。旧版只有定时器，模拟器实测 >10s 未兜底；
     // raceTimeout 不依赖 LM promise 是否 resolve，超时必走预设骨架
     this._generateTimer = setTimeout(function () {
       finishWithFallback('生成超时，已使用预设骨架');
     }, GENERATE_TIMEOUT_MS);
+
     var lmWork = (async function () {
       var contextTitle = self.data.cardTitle || '当前提纲';
       var promptText = '提纲标题：' + contextTitle + '。问题：' + question;
       var LanguageModel = (await import('language-model')).LanguageModel;
       var status = await LanguageModel.availability();
       if (status !== 'available') {
-        console.log('[PitchHUD][ASR] LanguageModel availability:', status);
+        _dbg('[PitchHUD][ASR] LanguageModel availability:', status);
         return null;
       }
       var session = await LanguageModel.create({
@@ -835,6 +852,7 @@ export default {
       if (self._lmSession === session) self._lmSession = null;
       return self._parseSkeletonJSON(rawResult);
     })();
+
     try {
       var parsed = await raceTimeout(lmWork, GENERATE_TIMEOUT_MS, '生成超时，已使用预设骨架');
       if (settled || this._genSeq !== genId) return;
@@ -898,7 +916,7 @@ export default {
     };
     FALLBACK_SKELETON.question_captured = question;
     this._applySkeleton(question, fb, true);
-    console.warn('[PitchHUD][ASR] fallback:', reason);
+    _dbg('[PitchHUD][ASR] fallback:', reason);
   },
 };
 </script>
@@ -931,8 +949,6 @@ export default {
         <text class="center-icon pulse">◉</text>
         <text class="center-text">正在收音…</text>
         <text class="interim-text" ink:if="{{interimText}}">{{interimText}}</text>
-        <text class="center-hint" ink:if="{{!interimText}}">Enter 结束 · Backspace 取消</text>
-        <text class="center-hint" ink:if="{{interimText}}">Enter 结束 · Backspace 取消</text>
       </view>
 
       <view class="center-state" ink:if="{{state === 'generating' && !menuOpen}}">
@@ -957,14 +973,12 @@ export default {
           </view>
           <text class="closing-text" ink:if="{{closingHook}}">{{closingHook}}</text>
           <text class="fallback-tag" ink:if="{{isFallback}}">预设骨架</text>
-          <text class="answer-hint">Enter 再问 · 滑动翻历史 · Backspace 菜单</text>
         </view>
       </scroll-view>
 
       <view class="center-state" ink:if="{{state === 'error' && !menuOpen}}" bindtap="onTapStart">
         <text class="center-icon">✕</text>
         <text class="center-text">{{errMsg}}</text>
-        <text class="center-hint">Enter 重试 · Backspace 菜单</text>
       </view>
 
       <view class="menu-panel" ink:if="{{menuOpen}}">
@@ -984,7 +998,6 @@ export default {
             <text class="menu-label-dim" ink:if="{{menuIdx !== index}}">{{item.label}}</text>
           </view>
         </view>
-        <text class="center-hint">滑动选择 · Enter 执行 · Backspace 关闭</text>
       </view>
     </view>
 

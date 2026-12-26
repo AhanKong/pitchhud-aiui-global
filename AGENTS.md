@@ -12,10 +12,10 @@ PitchHUD：眼镜上的提词与救场 HUD，面向 pitch/汇报场景的演讲�
 - **Q&A 救场（QA）**：SpeechRecognition 听题（Plan B 事件触发） → LanguageModel 生成结构化 JSON 骨架回答（4.5s 超时降级预设卡）→ 可翻历史/预设
   - **ASR 链路**：语音唤醒通过 `onVoiceWakeup(event)` 接收（App 级 `app.js` + Page 级 `qa.ink` 双层兜底）。`VoiceWakeupEvent.keyword` 携带唤醒词或文本。唤醒词（leqi/乐奇/hirokid/heyrokid/rokid/clickaiassist，大小写不敏感去空格标点比对）只进 listening 等待态绝不生成；非唤醒词文本写入 `pitchhud_asr_inbox` 收件箱 → QA 页 500ms 轮询消费 → `generateSkeleton`
   - **enableWorldAwareness**：QA 页 `onLoad` 调用 `this.enableWorldAwareness()` 正式开启 Page 级语音唤醒感知（events.md 要求）
-  - **onerror/onend 保持 listening**：SpeechRecognition `start()` 失败后 `onerror` 触发，设置 `_waitingInjection=true` 标志并重新计时 15s 超时；`onend` 检查此标志，为 true 时保持 listening 不回 ready，等待收件箱注入或超时
+  - **onerror/onend 保持 listening**：SpeechRecognition `start()` 失败后 `onerror` 触发，设置 `_waitingInjection=true` 标志，15s 硬上限自 startListening 起算、onerror 不重置，到时强制回待机；`onend` 检查此标志，为 true 时保持 listening 不回 ready，等待收件箱注入或超时
   - **收件箱机制**：App 级 `onVoiceWakeup` 和 Page 级 `onVoiceWakeup` 提取到非唤醒词文本后写入 `pitchhud_asr_inbox`（`{id, text, ts}` 单条覆盖式）；QA 页 `startListening` 时 `clearAsrInbox()` 清空旧文本并重置 `_lastInboxId`
   - **Worker 边界**：`AgentWorkerOptions` 运行时事实只有 `onOpen`，Worker 不提供 `onVoiceWakeup`/`onTranscription`/media capture。`workers/init.js` 的 `onTranscription` 已标注为未确认占位，运行时不会调用
-- **同步提纲（SYNC，v1.0.8）**：手机打开 shanji-relay.pages.dev，题干填标题、答案填要点生成 4 位码；眼镜输码 GET `/api/shanji/deck/:code` 拉取（8s 超时竞态），front→title、answer/trap→points 存入提纲后进提词。无演示码冒充，错码中文提示留在输码态；未同步时提词页明示「示例提纲」
+- **同步提纲（SYNC，v1.0.8）**：手机打开 shanji-relay.pages.dev，题干填标题、答案填要点生成 4 位码；眼镜输码 GET `/api/shanji/deck/:code` 拉取（10s 超时竞态+重试一次），front→title、answer/trap→points 存入提纲后进提词。无演示码冒充，错码中文提示留在输码态；未同步时提词页明示「示例提纲」
 - **品牌解耦**：应用名称与文案常量存放在 `config/brand.js`，同步端点与轮询参数存放在 `config/sync.js`
 
 ## 页面流转
@@ -28,7 +28,7 @@ PitchHUD：眼镜上的提词与救场 HUD，面向 pitch/汇报场景的演讲�
 ## Phase 2 接真闭环
 
 - **QA 骨架生成**：LanguageModel 严格 JSON 输出 `{question_captured, stance, points, closing_hook}`（points 为数组），解析失败/超时 4.5s 降级预设卡（标注「预设骨架」）
-- **SYNC 拉取（v1.0.8）**：`config/sync.js` 的 `SYNC_BASE_URL` 指向闪记 relay，输码单次 GET 拉取（8s 超时），`normalizeDeckToOutline` 映射后 `appendOutline` 追加存储；存储读取兼容旧扁平 Card[] 形状并清洗坏数据
+- **SYNC 拉取（v1.0.8）**：`config/sync.js` 的 `SYNC_BASE_URL` 指向闪记 relay，输码 GET 拉取（10s 超时，超时/网络自动重试一次，错误中文映射），`normalizeDeckToOutline` 映射后 `appendOutline` 追加存储；存储读取兼容旧扁平 Card[] 形状并清洗坏数据
 - **localStorage 提纲上限**：最多 5 份，超限丢弃最旧（LRU 裁剪）
 - **自定义图标**：`assets/icon.svg`（64×64 单绿风格：提词卡+救场波形），HOME 页 title-band 引用
 

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- PitchHUD 自定义图标：单色绿提词卡 + 波形救场 -->
+  <rect width="64" height="64" rx="8" fill="#000000"/>
+  <!-- 提词卡主体 -->
+  <rect x="12" y="10" width="40" height="28" rx="4" fill="none" stroke="#40ff5e" stroke-width="2"/>
+  <!-- 卡片内 3 行要点 -->
+  <line x1="18" y1="18" x2="38" y2="18" stroke="#40ff5e" stroke-width="1.5" opacity="0.72"/>
+  <line x1="18" y1="24" x2="42" y2="24" stroke="#40ff5e" stroke-width="1.5" opacity="0.72"/>
+  <line x1="18" y1="30" x2="34" y2="30" stroke="#40ff5e" stroke-width="1.5" opacity="0.72"/>
+  <!-- 救场波形 -->
+  <path d="M 16 48 Q 20 44, 24 48 T 32 48 T 40 48 T 48 48" fill="none" stroke="#40ff5e" stroke-width="2"/>
+  <!-- 焦点圆点 -->
+  <circle cx="32" cy="54" r="2" fill="#40ff5e"/>
+</svg>
