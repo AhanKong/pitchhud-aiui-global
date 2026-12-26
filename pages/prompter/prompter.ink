@@ -21,6 +21,9 @@ export default {
     rescueLine: '',
     bridgeLine: '',
     cardTotal: 0,
+    progressPct: 0,
+    progressLabel: '',
+    lockLabel: '锁航 · 离线冻结',
     menuIdx: 0,
     menuItems: menuItems,
     boundaryMsg: '',
@@ -71,6 +74,8 @@ export default {
       rescueLine: card.rescue_line || '忘词先停顿，回到本卡第一要点',
       bridgeLine: card.bridge || '',
       cardTotal: cards.length,
+      progressPct: cards.length ? Math.round(((idx + 1) / cards.length) * 100) : 0,
+      progressLabel: '航程 ' + (idx + 1) + '/' + cards.length + ' · 余 ' + (cards.length - idx - 1) + ' 卡',
       state: 'ready',
       isDemo: isDemo,
       boundaryMsg: '',
@@ -96,6 +101,8 @@ export default {
       cardPoints: (card.points && card.points.length > 0) ? card.points : ['（本卡暂无要点）'],
       rescueLine: card.rescue_line || '忘词先停顿，回到本卡第一要点',
       bridgeLine: card.bridge || '',
+      progressPct: this.data.cardTotal ? Math.round(((idx + 1) / this.data.cardTotal) * 100) : 0,
+      progressLabel: '航程 ' + (idx + 1) + '/' + this.data.cardTotal + ' · 余 ' + (this.data.cardTotal - idx - 1) + ' 卡',
       boundaryMsg: '',
     });
   },
@@ -188,6 +195,7 @@ export default {
   <view class="page-root">
     <view class="title-band">
       <text class="title-main" ink:if="{{state !== 'hidden'}}">{{cardTitle}}</text>
+      <text class="lock-chip" ink:if="{{state !== 'hidden'}}">{{lockLabel}}</text>
       <text class="title-nm" ink:if="{{state !== 'hidden'}}">{{cardIdx + 1}}/{{cardTotal}}</text>
     </view>
 
@@ -197,8 +205,15 @@ export default {
           <text class="point-mark">›</text>
           <text class="point-text">{{item}}</text>
         </view>
+        <view class="anchor-band">
+          <text class="anchor-line">─ ─ ─</text>
+          <text class="anchor-dot">◎ 眼神锚点 · 看人，不读稿</text>
+          <text class="anchor-line">─ ─ ─</text>
+        </view>
+        <view class="progress-track"><view class="progress-fill" style="width: {{progressPct}}%;"></view></view>
+        <text class="progress-label">{{progressLabel}}</text>
         <view class="rescue-band" ink:if="{{rescueLine}}">
-          <text class="rescue-mark">救场</text>
+          <text class="rescue-mark">演·救场</text>
           <text class="rescue-text">{{rescueLine}}</text>
         </view>
         <text class="bridge-text" ink:if="{{bridgeLine}}">→ {{bridgeLine}}</text>
@@ -212,7 +227,7 @@ export default {
       </view>
 
       <view class="menu-panel" ink:if="{{state === 'menu'}}">
-        <text class="menu-title">提词菜单 · 当前「{{cardTitle}}」{{cardIdx + 1}}/{{cardTotal}}</text>
+        <text class="menu-title">演 · 提词菜单 · 当前「{{cardTitle}}」{{cardIdx + 1}}/{{cardTotal}}</text>
         <view class="menu-list">
           <view
             class="menu-row"
@@ -445,6 +460,13 @@ export default {
   line-height: 1.25;
 }
 
+.lock-chip { font-size: 10px; color: #000000; background-color: #40ff5e; padding: 1px 5px; line-height: 1.4; }
+.anchor-band { display: flex; flex-direction: row; align-items: center; justify-content: center; margin-top: 10px; }
+.anchor-line { font-size: 10px; color: rgba(64,255,94,0.24); }
+.anchor-dot { font-size: 11px; color: rgba(64,255,94,0.72); margin: 0 8px; }
+.progress-track { width: 100%; height: 2px; background-color: rgba(64,255,94,0.24); margin-top: 8px; }
+.progress-fill { height: 2px; background-color: #40ff5e; }
+.progress-label { font-size: 10px; color: rgba(64,255,94,0.48); margin-top: 4px; text-align: center; }
 .hint-band {
   height: 40px;
   display: flex;

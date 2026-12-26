@@ -10,9 +10,9 @@ import { appName, pageTitles, hintTexts, demoLabels } from '../../config/brand.j
 import { getOutlineCount } from '../../utils/storage.js';
 import { moveSelection, isPhantomKey, armPhantomGuard, shouldDedupDirection, shouldDedupAction } from '../../utils/keys.js';
 
-var ENTRY_PROMPTER = { label: '提纲', desc: '翻卡提词 · 菜单进 Q&A 救场', url: '/pages/prompter/prompter', type: 'prompter' };
-var ENTRY_SYNC = { label: '同步提纲', desc: '手机生成 4 位码 · 眼镜输码拉取', url: '/pages/sync/sync', type: 'sync' };
-var ENTRY_QA = { label: 'Q&A 救场', desc: '听题生成三行骨架', url: '/pages/qa/qa?from=home', type: 'qa' };
+var ENTRY_PROMPTER = { label: '演 · 提纲', desc: '台上翻卡 · 救场带在手边', url: '/pages/prompter/prompter', type: 'prompter' };
+var ENTRY_SYNC = { label: '冻 · 同步提纲', desc: '手机 4 位码 · 把练好的冻上眼镜', url: '/pages/sync/sync', type: 'sync' };
+var ENTRY_QA = { label: '演 · Q&A 救场', desc: '台上听题 · 三行骨架救场', url: '/pages/qa/qa?from=home', type: 'qa' };
 var ENTRIES = [ENTRY_PROMPTER, ENTRY_SYNC, ENTRY_QA];
 
 export default {
@@ -86,7 +86,7 @@ export default {
       <image class="brand-icon" src="/assets/icon.svg" mode="aspectFit"></image>
       <view class="title-text-group">
         <text class="title-main">{{appName}}</text>
-        <text class="title-sub" ink:if="{{outlineCount > 0}}">已同步 {{outlineCount}} 份提纲</text>
+        <text class="title-sub" ink:if="{{outlineCount > 0}}">练-冻-演 · 已同步 {{outlineCount}} 份提纲</text>
         <text class="title-sub" ink:if="{{outlineCount === 0}}">{{demoOutline}}</text>
       </view>
     </view>
@@ -154,6 +154,7 @@ export default {
   display: flex;
   flex-direction: column;
   justify-content: center;
+  align-items: center;
   min-width: 0;
 }
 
@@ -184,7 +185,8 @@ export default {
 .entry-list {
   display: flex;
   flex-direction: column;
-  width: 384px;
+  width: 100%;
+  align-items: center;
 }
 
 .entry-row {
@@ -192,8 +194,11 @@ export default {
   flex-direction: row;
   align-items: center;
   height: 48px;
+  width: 100%;
+  justify-content: center;
   padding: 0 8px;
   margin-bottom: 4px;
+  box-sizing: border-box;
 }
 
 .entry-marker {
@@ -213,9 +218,10 @@ export default {
 }
 
 .entry-body {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   display: flex;
   flex-direction: column;
+  align-items: center;
   min-width: 0;
 }
 
@@ -224,6 +230,7 @@ export default {
   font-weight: 500;
   color: rgba(64,255,94,0.72);
   line-height: 1.25;
+  text-align: center;
 }
 
 .entry-desc {
@@ -231,6 +238,7 @@ export default {
   color: rgba(64,255,94,0.48);
   line-height: 1.35;
   margin-top: 2px;
+  text-align: center;
 }
 
 .entry-arrow {
@@ -259,7 +267,8 @@ export default {
 }
 
 .hint-text {
-  font-size: 10px;
+  font-size: 12px;
+  text-align: center;
   color: rgba(64,255,94,0.48);
   line-height: 1.35;
 }

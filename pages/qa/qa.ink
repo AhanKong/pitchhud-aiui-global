@@ -1,6 +1,6 @@
 <script def>
 {
-  "navigationBarTitleText": "Q&A 救场"
+  "navigationBarTitleText": "演 · Q&A 救场"
 }
 </script>
 
@@ -924,7 +924,7 @@ export default {
 <page>
   <view class="page-root">
     <view class="title-band">
-      <text class="title-main">Q&A 救场</text>
+      <text class="title-main">演 · Q&A 救场</text>
       <text class="title-sub" ink:if="{{cardTitle}}">{{cardTitle}}</text>
     </view>
 
@@ -982,7 +982,7 @@ export default {
       </view>
 
       <view class="menu-panel" ink:if="{{menuOpen}}">
-        <text class="menu-title">Q&A 菜单</text>
+        <text class="menu-title">演 · Q&A 菜单</text>
         <view class="menu-list">
           <view
             class="menu-row"

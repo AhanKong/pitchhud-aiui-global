@@ -1,6 +1,6 @@
 <script def>
 {
-  "navigationBarTitleText": "同步提纲"
+  "navigationBarTitleText": "冻 · 同步提纲"
 }
 </script>
 
@@ -30,7 +30,7 @@ export default {
     hintSync: hintTexts.sync,
     step1: '1 手机打开 shanji-relay.pages.dev',
     step2: '2 题干填标题 · 答案填要点 · 生成4位码',
-    step3: '3 眼镜输码自动拉取进提词',
+    step3: '3 眼镜输码 · 冻上眼镜进提词',
   },
 
   onLoad() {
@@ -107,9 +107,9 @@ export default {
           savePrompterCardIdx(0);
           self.setData({
             state: 'ready',
-            message: '冻结包同步成功：' + frozen.deckName,
+            message: '冻好了：' + frozen.deckName,
             outlineLabel: '已拉取 ' + frozen.cards.length + ' 张提纲卡 · '
-              + frozen.qa.length + ' 张QA救场卡 · Enter 进提词',
+              + frozen.qa.length + ' 张QA救场卡 · Enter 开演',
           });
           return;
         }
@@ -121,7 +121,7 @@ export default {
         self.setData({
           state: 'ready',
           message: '同步成功：' + normalized.deckName,
-          outlineLabel: '已拉取 ' + normalized.cards.length + ' 张提纲卡 · Enter 进提词',
+          outlineLabel: '已拉取 ' + normalized.cards.length + ' 张提纲卡 · Enter 开演',
         });
       })
       .catch(function (err) {
@@ -266,15 +266,17 @@ export default {
   width: 480px;
   height: 352px;
   background-color: #000000;
-  padding: 12px 20px 18px 20px;
+  padding: 12px 24px 18px 24px;
   box-sizing: border-box;
   margin: 0 auto;
 }
 
 .title-band {
   height: 36px;
+  width: 100%;
   display: flex;
   align-items: center;
+  justify-content: center;
   flex-shrink: 0;
 }
 
@@ -283,6 +285,7 @@ export default {
   font-weight: 500;
   color: #40ff5e;
   line-height: 1.25;
+  text-align: center;
 }
 
 .content-band {
@@ -377,12 +380,13 @@ export default {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  padding: 0 12px 8px 12px;
+  padding: 0 24px 10px 24px;
   box-sizing: border-box;
 }
 
 .hint-text {
-  font-size: 11px;
+  font-size: 13px;
+  width: 100%;
   text-align: center;
   color: rgba(64,255,94,0.48);
   line-height: 1.35;

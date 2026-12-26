@@ -3,18 +3,18 @@
 
 export const appName = 'PitchHUD';
 
-export const appTagline = '眼镜提词与救场 HUD';
+export const appTagline = '练在台下 · 冻成一包 · 演在台上';
 
 export const pageTitles = {
   home: 'PitchHUD',
-  sync: '同步提纲',
-  prompter: '提纲',
-  qa: 'Q&A 救场',
+  sync: '冻 · 同步提纲',
+  prompter: '演 · 提纲',
+  qa: '演 · Q&A 救场',
 };
 
 export const hintTexts = {
   home: '滑动切换 · Enter 进入 · Backspace 退出',
-  sync: '↑↓调数字 · Enter下一位/拉取 · Backspace退位',
+  sync: '↑↓调数字 · Enter下一位 · 双击退位',
   prompterReady: '滑动翻卡 · Enter 黑屏 · Backspace 菜单',
   prompterHidden: 'Enter 恢复 · Backspace 菜单',
   prompterMenu: '滑动选择 · Enter 执行 · Backspace 返回',
@@ -28,14 +28,14 @@ export const hintTexts = {
 
 // 提词页菜单：继续提词只关菜单回当前卡（不跳页，绝不进空白二级页）
 export const menuItems = [
-  { id: 'resume', label: '继续提词', action: 'resume' },
-  { id: 'qa', label: '进入 Q&A 救场', url: '/pages/qa/qa?from=prompter' },
+  { id: 'resume', label: '演 · 继续提词', action: 'resume' },
+  { id: 'qa', label: '演 · 进入 Q&A 救场', url: '/pages/qa/qa?from=prompter' },
   { id: 'home', label: '回首页', action: 'home' },
 ];
 
 // QA 页菜单（Backspace 呼出）：继续提词按来源路由，见 qa.ink _executeMenuItem
 export const qaMenuItems = [
-  { id: 'resume', label: '继续提词' },
+  { id: 'resume', label: '演 · 继续提词' },
   { id: 'again', label: '再听一题' },
   { id: 'home', label: '回首页' },
 ];
@@ -47,6 +47,6 @@ export const boundaryTexts = {
 };
 
 export const demoLabels = {
-  outline: '示例提纲',
+  outline: '练-冻-演 · 示例提纲',
   syncCode: '演示',
 };
